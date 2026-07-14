@@ -1,0 +1,18 @@
+{
+  "name": "nexus-chaos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D multiplayer hybrid: racing, shooting, and tactical cards — 16+ players",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w @nexus-chaos/server\" \"npm run dev -w @nexus-chaos/client\"",
+    "build": "npm run build -w @nexus-chaos/shared && npm run build -w @nexus-chaos/server && npm run build -w @nexus-chaos/client",
+    "start": "npm run start -w @nexus-chaos/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.3"
+  }
+}

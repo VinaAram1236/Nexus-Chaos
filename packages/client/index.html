@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Chaos — 3D Multiplayer</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="lobby" class="panel">
+      <h1>NEXUS CHAOS</h1>
+      <p class="tagline">Race · Shoot · Play Cards — 16+ Players</p>
+      <input id="name-input" type="text" placeholder="Enter your name" maxlength="16" value="Racer" />
+      <button id="join-btn">JOIN ARENA</button>
+      <div id="room-list"></div>
+      <div id="status">Connecting...</div>
+    </div>
+    <div id="hud" class="hidden">
+      <div id="top-bar">
+        <span id="phase-label">LOBBY</span>
+        <span id="timer">--:--</span>
+        <span id="lap-info">Lap 0/3</span>
+      </div>
+      <div id="stats">
+        <div>HP <span id="health-bar"><span id="health-fill"></span></span></div>
+        <div>Kills: <span id="kills">0</span></div>
+        <div>Score: <span id="score">0</span></div>
+        <div>Energy: <span id="energy">0</span></div>
+      </div>
+      <div id="cards"></div>
+      <div id="leaderboard"></div>
+      <div id="controls-help">
+        WASD/Arrows: Drive · Space/Click: Shoot · 1-5: Play Cards · Shift: Brake
+      </div>
+      <div id="chat-log"></div>
+      <input id="chat-input" type="text" placeholder="Chat..." maxlength="120" />
+    </div>
+    <canvas id="game-canvas"></canvas>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
