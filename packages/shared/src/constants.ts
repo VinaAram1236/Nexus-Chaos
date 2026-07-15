@@ -1,7 +1,7 @@
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
 export const MAX_PLAYERS = 24;
-export const MIN_PLAYERS_TO_START = 2;
+export const MIN_PLAYERS_TO_START = 1;
 export const ARENA_SIZE = 200;
 export const TRACK_RADIUS = 70;
 export const TRACK_WIDTH = 18;

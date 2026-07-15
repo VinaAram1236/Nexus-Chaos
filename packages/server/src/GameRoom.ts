@@ -80,7 +80,7 @@ export class GameRoom {
   private projectiles: ProjectileState[] = [];
   private traps: TrapState[] = [];
   private checkpoints = generateCheckpoints(CHECKPOINT_COUNT, TRACK_RADIUS);
-  private tick = 0;
+  private tickCount = 0;
   private phase: GameState['phase'] = 'lobby';
   private countdown = 5;
   private matchStart = 0;
@@ -244,7 +244,7 @@ export class GameRoom {
   tick(): void {
     const now = Date.now();
     const dt = TICK_MS / 1000;
-    this.tick++;
+    this.tickCount++;
 
     if (this.phase === 'lobby' && this.players.size >= MIN_PLAYERS_TO_START) {
       this.phase = 'countdown';
@@ -252,7 +252,7 @@ export class GameRoom {
     }
 
     if (this.phase === 'countdown') {
-      if (this.tick % TICK_RATE === 0) this.countdown--;
+      if (this.tickCount % TICK_RATE === 0) this.countdown--;
       if (this.countdown <= 0) {
         this.phase = 'racing';
         this.matchStart = now;
@@ -524,7 +524,7 @@ export class GameRoom {
       .sort((a, b) => b.score - a.score || b.lap - a.lap || b.kills - a.kills);
 
     return {
-      tick: this.tick,
+      tick: this.tickCount,
       serverTime: now,
       phase: this.phase,
       countdown: this.countdown,
