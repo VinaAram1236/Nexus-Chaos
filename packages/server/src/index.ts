@@ -41,9 +41,23 @@ function broadcastState(): void {
   }
 }
 
-const wss = new WebSocketServer({ port: PORT });
+const HOST = process.env.HOST ?? '0.0.0.0';
+const wss = new WebSocketServer({ host: HOST, port: PORT });
 
-console.log(`🏁 Nexus Chaos server running on ws://localhost:${PORT}`);
+console.log(`🏁 Nexus Chaos server running on ws://${HOST}:${PORT}`);
+
+function broadcastRoomList(): void {
+  const msg: ServerMessage = {
+    type: MessageType.RoomList,
+    rooms: roomManager.listRooms()
+  };
+  const payload = encodeMessage(msg);
+  for (const client of clients.values()) {
+    if (client.roomId === null && client.ws.readyState === WebSocket.OPEN) {
+      client.ws.send(payload);
+    }
+  }
+}
 
 wss.on('connection', (ws) => {
   const clientId = uuidv4();
@@ -53,6 +67,11 @@ wss.on('connection', (ws) => {
     type: MessageType.Welcome,
     playerId: clientId,
     serverVersion: '1.0.0'
+  });
+
+  send(ws, {
+    type: MessageType.RoomList,
+    rooms: roomManager.listRooms()
   });
 
   ws.on('message', (raw) => {
@@ -73,14 +92,20 @@ wss.on('connection', (ws) => {
             playerId: clientId,
             name
           });
+          broadcastRoomList();
           break;
         }
         case MessageType.CreateRoom: {
           const room = roomManager.createRoom(msg.name.slice(0, 24) || 'Chaos Room');
+          roomManager.joinRoom(room.id, clientId, client.name);
+          client.roomId = room.id;
           send(ws, {
-            type: MessageType.RoomList,
-            rooms: roomManager.listRooms()
+            type: MessageType.Joined,
+            roomId: room.id,
+            playerId: clientId,
+            name: client.name
           });
+          broadcastRoomList();
           break;
         }
         case MessageType.Input: {
@@ -124,6 +149,7 @@ wss.on('connection', (ws) => {
     const client = clients.get(clientId);
     if (client?.roomId) {
       roomManager.leaveRoom(client.roomId, clientId);
+      broadcastRoomList();
     }
     clients.delete(clientId);
   });
@@ -134,15 +160,4 @@ setInterval(() => {
   broadcastState();
 }, 50);
 
-setInterval(() => {
-  const listMsg: ServerMessage = {
-    type: MessageType.RoomList,
-    rooms: roomManager.listRooms()
-  };
-  const payload = encodeMessage(listMsg);
-  for (const client of clients.values()) {
-    if (client.ws.readyState === WebSocket.OPEN && !client.roomId) {
-      client.ws.send(payload);
-    }
-  }
-}, 3000);
+setInterval(broadcastRoomList, 3000);
