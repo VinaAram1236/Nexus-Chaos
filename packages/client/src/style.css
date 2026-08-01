@@ -85,8 +85,63 @@ button:hover {
 
 #room-list {
   margin-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
   font-size: 0.85rem;
+  opacity: 0.9;
+  text-align: left;
+}
+
+#room-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+#room-actions input {
+  flex: 1;
+}
+
+.room-entry {
+  width: 100%;
+  border: 1px solid #333;
+  background: rgba(20, 22, 44, 0.95);
+  color: #f1f2ff;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.room-entry:hover,
+.room-entry.selected {
+  transform: translateX(4px);
+  border-color: #ff6348;
+  background: rgba(34, 36, 66, 0.98);
+}
+
+.room-entry strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.room-entry small {
+  display: block;
+  opacity: 0.75;
+  font-size: 0.75rem;
+}
+
+.room-empty {
+  margin-top: 0.75rem;
   opacity: 0.8;
+}
+
+.status-warning {
+  color: #ff6b81;
 }
 
 #status {

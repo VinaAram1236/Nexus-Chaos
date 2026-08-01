@@ -107,6 +107,34 @@ git push -u origin main
 | `npm run build` | Build all packages |
 | `npm start` | Run production server |
 
+## Deploying the Website
+
+The client is a static web app and can be hosted on GitHub Pages, Netlify, Vercel, or any static host. The multiplayer server must run separately on a Node host that is reachable on port `3847`.
+
+### Build the client
+
+```bash
+npm run build -w @nexus-chaos/client
+```
+
+### Build and run the server
+
+```bash
+npm run build -w @nexus-chaos/server
+npm start -w @nexus-chaos/server
+```
+
+### Use a public server host
+
+Create `packages/client/.env` if you need the client to connect to a non-local server:
+
+```env
+VITE_WS_HOST=your-server-domain.com
+VITE_WS_PORT=3847
+```
+
+The client now uses `wss://` automatically when the page is served over HTTPS.
+
 ## Tech Stack
 
 - **TypeScript** — type-safe across client & server

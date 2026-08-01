@@ -6,6 +6,8 @@ interface VehicleMesh {
   group: THREE.Group;
   body: THREE.Mesh;
   nameSprite?: THREE.Sprite;
+  targetPosition: THREE.Vector3;
+  targetYaw: number;
 }
 
 export class Renderer3D {
@@ -203,18 +205,24 @@ export class Renderer3D {
       this.scene.add(v.group);
     }
 
-    v.group.position.set(p.x, p.y, p.z);
-    v.group.rotation.y = p.yaw;
+    v.targetPosition.set(p.x, p.y, p.z);
+    v.targetYaw = p.yaw;
     const mat = v.body.material as THREE.MeshStandardMaterial;
     mat.color.set(p.color);
-    mat.opacity = p.alive ? 1 : 0.3;
+    mat.opacity = p.alive ? 1 : 0.28;
     mat.transparent = !p.alive;
 
     const shield = p.activeEffects.some((e) => e.type === 'shield');
     if (shield && !v.group.getObjectByName('shield')) {
       const s = new THREE.Mesh(
         new THREE.SphereGeometry(2.5, 16, 16),
-        new THREE.MeshStandardMaterial({ color: 0x70a1ff, transparent: true, opacity: 0.25 })
+        new THREE.MeshStandardMaterial({
+          color: 0x70a1ff,
+          transparent: true,
+          opacity: 0.22,
+          emissive: 0x4f7cff,
+          emissiveIntensity: 0.7
+        })
       );
       s.name = 'shield';
       v.group.add(s);
@@ -227,34 +235,37 @@ export class Renderer3D {
   private createVehicle(color: string): VehicleMesh {
     const group = new THREE.Group();
     const body = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 0.8, 4),
-      new THREE.MeshStandardMaterial({ color, metalness: 0.6, roughness: 0.3 })
+      new THREE.BoxGeometry(2.4, 0.8, 4.2),
+      new THREE.MeshStandardMaterial({ color, metalness: 0.7, roughness: 0.2 })
     );
     body.position.y = 0.6;
     body.castShadow = true;
+    body.receiveShadow = true;
     group.add(body);
 
     const cabin = new THREE.Mesh(
       new THREE.BoxGeometry(1.6, 0.6, 1.8),
-      new THREE.MeshStandardMaterial({ color: 0x111122, metalness: 0.8 })
+      new THREE.MeshStandardMaterial({ color: 0x111122, metalness: 0.85, roughness: 0.15 })
     );
     cabin.position.set(0, 1.1, -0.3);
+    cabin.castShadow = true;
     group.add(cabin);
 
     const wing = new THREE.Mesh(
-      new THREE.BoxGeometry(3.5, 0.15, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0x333344 })
+      new THREE.BoxGeometry(3.8, 0.12, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0x303340, metalness: 0.5, roughness: 0.2 })
     );
-    wing.position.set(0, 0.5, 0.5);
+    wing.position.set(0, 0.46, 0.6);
     group.add(wing);
 
-    for (const sx of [-0.9, 0.9]) {
+    for (const sx of [-0.95, 0.95]) {
       const wheel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 0.45, 0.3, 12),
-        new THREE.MeshStandardMaterial({ color: 0x111111 })
+        new THREE.CylinderGeometry(0.45, 0.45, 0.4, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0f1016, metalness: 0.4, roughness: 0.2 })
       );
       wheel.rotation.z = Math.PI / 2;
       wheel.position.set(sx, 0.35, 1.2);
+      wheel.castShadow = true;
       group.add(wheel);
       const wheel2 = wheel.clone();
       wheel2.position.set(sx, 0.35, -1.2);
@@ -269,7 +280,12 @@ export class Renderer3D {
     gun.position.set(0, 0.9, 2.2);
     group.add(gun);
 
-    return { group, body };
+    return {
+      group,
+      body,
+      targetPosition: group.position.clone(),
+      targetYaw: group.rotation.y
+    };
   }
 
   private animate = (): void => {
@@ -288,8 +304,15 @@ export class Renderer3D {
         pos.z - Math.cos(yaw) * camDist
       );
       this.camera.position.lerp(this.targetCam, 0.08);
-      this.camera.lookAt(pos.x, pos.y + 1, pos.z);
+      this.camera.lookAt(pos.x, pos.y + 1.2, pos.z);
     }
+
+    this.vehicles.forEach((v) => {
+      v.group.position.lerp(v.targetPosition, 0.18);
+      const currentYaw = v.group.rotation.y;
+      const diff = ((v.targetYaw - currentYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      v.group.rotation.y += diff * 0.14;
+    });
 
     this.renderer.render(this.scene, this.camera);
   };

@@ -6,31 +6,58 @@ import {
   type ClientMessage,
   type GameState,
   type PlayerInput,
+  type RoomInfo,
   type ServerMessage
 } from '@nexus-chaos/shared';
 import { Renderer3D } from './Renderer3D.js';
 import { InputManager } from './InputManager.js';
 
-const WS_URL = `ws://${location.hostname}:3847`;
+const WS_HOST = import.meta.env.VITE_WS_HOST ?? location.hostname;
+const WS_PORT = Number(import.meta.env.VITE_WS_PORT ?? 3847);
+const WS_PROTOCOL = location.protocol === 'https:' ? 'wss' : 'ws';
+const WS_URL = `${WS_PROTOCOL}://${WS_HOST}:${WS_PORT}`;
 
 export class NetworkClient {
   private ws: WebSocket | null = null;
   private playerId = '';
   private inputSeq = 0;
+  private heartbeatTimer: number | null = null;
   onState: ((state: GameState) => void) | null = null;
   onJoined: ((roomId: string) => void) | null = null;
   onChat: ((from: string, text: string) => void) | null = null;
   onConnected: (() => void) | null = null;
   onError: ((msg: string) => void) | null = null;
-  onRoomList: ((rooms: { id: string; name: string; playerCount: number; maxPlayers: number }[]) => void) | null = null;
+  onRoomList: ((rooms: RoomInfo[]) => void) | null = null;
+  onDisconnected: (() => void) | null = null;
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.ws = new WebSocket(WS_URL);
-      this.ws.onopen = () => resolve();
+      this.ws.onopen = () => {
+        this.startHeartbeat();
+        resolve();
+      };
       this.ws.onerror = () => reject(new Error('Connection failed'));
+      this.ws.onclose = () => {
+        this.stopHeartbeat();
+        this.onDisconnected?.();
+      };
       this.ws.onmessage = (ev) => this.handleMessage(ev.data as string);
     });
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.heartbeatTimer = window.setInterval(() => {
+      this.send({ type: MessageType.Ping, timestamp: Date.now() });
+    }, 5000);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
   }
 
   private handleMessage(raw: string): void {
@@ -54,6 +81,8 @@ export class NetworkClient {
         break;
       case MessageType.RoomList:
         this.onRoomList?.(msg.rooms);
+        break;
+      case MessageType.Pong:
         break;
     }
   }
@@ -83,8 +112,12 @@ export class NetworkClient {
     this.send({ type: MessageType.PlayCard, slot });
   }
 
+  createRoom(name: string): void {
+    this.send({ type: MessageType.CreateRoom, name });
+  }
+
   chat(text: string): void {
-    this.send({ type: MessageType.Chat, text });
+    this.send({ type: MessageType.Chat, text, from: this.playerId || 'local' });
   }
 
   getPlayerId(): string {
@@ -106,6 +139,8 @@ async function main(): Promise<void> {
   const statusEl = document.getElementById('status')!;
   const roomListEl = document.getElementById('room-list')!;
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+  const createRoomInput = document.getElementById('room-name-input') as HTMLInputElement;
+  const createRoomBtn = document.getElementById('create-room-btn') as HTMLButtonElement;
 
   const renderer = new Renderer3D(canvas);
   const input = new InputManager(canvas);
@@ -113,20 +148,81 @@ async function main(): Promise<void> {
 
   let localPlayerId = '';
   let lastState: GameState | null = null;
+  let selectedRoomId: string | null = null;
+  let reconnectTimer: number | null = null;
+
+  function disconnectStatus(message: string): void {
+    statusEl.textContent = message;
+    statusEl.classList.add('status-warning');
+  }
+
+  function connectStatus(message: string): void {
+    statusEl.textContent = message;
+    statusEl.classList.remove('status-warning');
+  }
+
+  function renderRoomList(rooms: RoomInfo[]): void {
+    if (rooms.length === 0) {
+      roomListEl.innerHTML = '<div class="room-empty">No active arenas yet. Create one or join the default arena.</div>';
+      selectedRoomId = null;
+      return;
+    }
+
+    roomListEl.innerHTML = rooms
+      .map((r) => `
+        <button class="room-entry" data-room-id="${r.id}">
+          <strong>${r.name}</strong>
+          <span>${r.playerCount}/${r.maxPlayers}</span>
+          <small>${r.phase}</small>
+        </button>
+      `)
+      .join('');
+
+    roomListEl.querySelectorAll<HTMLButtonElement>('.room-entry').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedRoomId = btn.dataset.roomId ?? null;
+        roomListEl.querySelectorAll('.room-entry').forEach((entry) => entry.classList.remove('selected'));
+        btn.classList.add('selected');
+      });
+    });
+  }
+
+  async function connectWithRetry(): Promise<void> {
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+
+    try {
+      connectStatus('Connecting to server...');
+      await network.connect();
+    } catch {
+      disconnectStatus('Connection failed. Retrying in 2 seconds...');
+      reconnectTimer = window.setTimeout(() => void connectWithRetry(), 2000);
+    }
+  }
 
   network.onRoomList = (rooms) => {
-    roomListEl.innerHTML = rooms
-      .map((r) => `<div>${r.name}: ${r.playerCount}/${r.maxPlayers} (${r.phase})</div>`)
-      .join('');
+    renderRoomList(rooms);
   };
 
   network.onConnected = () => {
-    statusEl.textContent = 'Connected! Enter name and join.';
+    connectStatus('Connected! Pick a room or join the default arena.');
+  };
+
+  network.onError = (message) => {
+    disconnectStatus(`Server error: ${message}`);
+  };
+
+  network.onDisconnected = () => {
+    disconnectStatus('Disconnected from server. Retrying...');
+    reconnectTimer = window.setTimeout(() => void connectWithRetry(), 2000);
   };
 
   network.onJoined = () => {
     lobby.classList.add('hidden');
     hud.classList.remove('hidden');
+    connectStatus('Arena joined. Good luck!');
     renderer.start();
   };
 
@@ -185,7 +281,14 @@ async function main(): Promise<void> {
 
   joinBtn.addEventListener('click', () => {
     localPlayerId = network.getPlayerId();
-    network.join(nameInput.value.trim() || 'Racer');
+    network.join(nameInput.value.trim() || 'Racer', selectedRoomId ?? undefined);
+  });
+
+  createRoomBtn.addEventListener('click', () => {
+    const name = createRoomInput.value.trim() || `Arena ${Date.now() % 1000}`;
+    network.createRoom(name);
+    createRoomInput.value = '';
+    connectStatus(`Creating room “${name}”...`);
   });
 
   const chatInput = document.getElementById('chat-input') as HTMLInputElement;
@@ -204,13 +307,8 @@ async function main(): Promise<void> {
     requestAnimationFrame(gameLoop);
   }
 
-  try {
-    statusEl.textContent = 'Connecting to server...';
-    await network.connect();
-    gameLoop();
-  } catch {
-    statusEl.textContent = 'Failed to connect. Run: npm run dev (from project root)';
-  }
+  await connectWithRetry();
+  gameLoop();
 }
 
 main();

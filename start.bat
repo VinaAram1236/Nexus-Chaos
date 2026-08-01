@@ -1,4 +1,4 @@
-@echo off
+ther@echo off
 echo ========================================
 echo   NEXUS CHAOS - 3D Multiplayer Game
 echo ========================================
