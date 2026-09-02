@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import type { RoomInfo } from '@nexus-chaos/shared';
+import type { MapId, RoomInfo } from '@nexus-chaos/shared';
 import { GameRoom } from './GameRoom.js';
 
 export class RoomManager {
@@ -7,12 +7,12 @@ export class RoomManager {
   private defaultRoomId: string;
 
   constructor() {
-    const defaultRoom = this.createRoom('Main Arena');
+    const defaultRoom = this.createRoom('Main Arena', 'neon');
     this.defaultRoomId = defaultRoom.id;
   }
 
-  createRoom(name: string): GameRoom {
-    const room = new GameRoom(uuidv4(), name);
+  createRoom(name: string, mapId: MapId = 'neon'): GameRoom {
+    const room = new GameRoom(uuidv4(), name, mapId);
     this.rooms.set(room.id, room);
     return room;
   }
@@ -49,6 +49,8 @@ export class RoomManager {
     return [...this.rooms.values()].map((r) => ({
       id: r.id,
       name: r.name,
+      mapId: r.getMapId(),
+      mapName: r.getMapName(),
       playerCount: r.getPlayerCount(),
       maxPlayers: r.maxPlayers,
       phase: r.getPhase()

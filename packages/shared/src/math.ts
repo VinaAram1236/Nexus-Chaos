@@ -49,12 +49,11 @@ export function trackSpeedBonus(x: number, z: number, radius: number, width: num
   return isOnTrack(x, z, radius, width) ? 1.15 : 0.85;
 }
 
-export function randomSpawnPoint(index: number, total: number): Vec3 {
+export function randomSpawnPoint(index: number, total: number, radius = 65): Vec3 {
   const angle = (index / total) * Math.PI * 2;
-  const r = 65;
   return {
-    x: Math.cos(angle) * r,
+    x: Math.cos(angle) * radius,
     y: 1,
-    z: Math.sin(angle) * r
+    z: Math.sin(angle) * radius
   };
 }

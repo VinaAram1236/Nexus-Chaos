@@ -53,7 +53,7 @@ function broadcastRoomList(): void {
   };
   const payload = encodeMessage(msg);
   for (const client of clients.values()) {
-    if (client.roomId === null && client.ws.readyState === WebSocket.OPEN) {
+    if (client.ws.readyState === WebSocket.OPEN) {
       client.ws.send(payload);
     }
   }
@@ -96,7 +96,7 @@ wss.on('connection', (ws) => {
           break;
         }
         case MessageType.CreateRoom: {
-          const room = roomManager.createRoom(msg.name.slice(0, 24) || 'Chaos Room');
+          const room = roomManager.createRoom(msg.name.slice(0, 24) || 'Chaos Room', msg.mapId ?? 'neon');
           roomManager.joinRoom(room.id, clientId, client.name);
           client.roomId = room.id;
           send(ws, {
@@ -161,4 +161,3 @@ setInterval(() => {
 }, 50);
 
 setInterval(broadcastRoomList, 3000);
-git add index.ts

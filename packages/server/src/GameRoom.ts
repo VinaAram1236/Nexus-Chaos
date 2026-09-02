@@ -5,6 +5,7 @@ import {
   COLORS,
   FIRE_COOLDOWN_MS,
   LAP_COUNT,
+  MAP_PRESETS,
   MATCH_DURATION_MS,
   MAX_HAND_SIZE,
   MAX_HEALTH,
@@ -32,8 +33,10 @@ import {
   randomSpawnPoint,
   trackSpeedBonus,
   type ActiveEffect,
+  type EnergyBoostState,
   type GameState,
   type LeaderboardEntry,
+  type MapId,
   type PlayerInput,
   type PlayerState,
   type ProjectileState,
@@ -76,10 +79,13 @@ export class GameRoom {
   readonly name: string;
   readonly maxPlayers = MAX_PLAYERS;
 
+  private mapId: MapId;
+  private mapName: string;
   private players = new Map<string, InternalPlayer>();
   private projectiles: ProjectileState[] = [];
   private traps: TrapState[] = [];
-  private checkpoints = generateCheckpoints(CHECKPOINT_COUNT, TRACK_RADIUS);
+  private boosts: EnergyBoostState[] = [];
+  private checkpoints: { x: number; y: number; z: number }[] = [];
   private tickCount = 0;
   private phase: GameState['phase'] = 'lobby';
   private countdown = 5;
@@ -87,13 +93,24 @@ export class GameRoom {
   private lastTickTime = Date.now();
   private colorIndex = 0;
 
-  constructor(id: string, name: string) {
+  constructor(id: string, name: string, mapId: MapId = 'neon') {
     this.id = id;
     this.name = name;
+    this.mapId = mapId;
+    this.mapName = MAP_PRESETS[mapId]?.name ?? MAP_PRESETS.neon.name;
+    this.updateMapSettings();
   }
 
   getPhase(): string {
     return this.phase;
+  }
+
+  getMapId(): MapId {
+    return this.mapId;
+  }
+
+  getMapName(): string {
+    return this.mapName;
   }
 
   getPlayerCount(): number {
@@ -114,7 +131,7 @@ export class GameRoom {
 
   addPlayer(id: string, name: string): void {
     if (this.players.has(id) || this.isFull()) return;
-    const spawn = randomSpawnPoint(this.players.size, this.maxPlayers);
+    const spawn = randomSpawnPoint(this.players.size, this.maxPlayers, this.mapConfig.trackRadius * 0.9);
     this.players.set(id, {
       id,
       name,
@@ -175,6 +192,44 @@ export class GameRoom {
     p.hand.splice(slot, 1);
     this.applyCard(p, card, now);
     p.score += 5;
+  }
+
+  private mapConfig = MAP_PRESETS.neon;
+
+  private updateMapSettings(): void {
+    this.mapConfig = MAP_PRESETS[this.mapId] ?? MAP_PRESETS.neon;
+    this.mapId = this.mapConfig.id;
+    this.mapName = this.mapConfig.name;
+    this.checkpoints = generateCheckpoints(CHECKPOINT_COUNT, this.mapConfig.trackRadius);
+    this.spawnEnergyBoosts();
+  }
+
+  private spawnEnergyBoosts(): void {
+    this.boosts = Array.from({ length: 8 }, () => {
+      const radius = this.mapConfig.trackRadius * (0.55 + Math.random() * 0.45);
+      const angle = Math.random() * Math.PI * 2;
+      return {
+        id: uuidv4(),
+        x: Math.cos(angle) * radius,
+        y: 1,
+        z: Math.sin(angle) * radius,
+        amount: 1,
+        active: true,
+        respawnAt: 0
+      };
+    });
+  }
+
+  private respawnBoost(boost: EnergyBoostState, now: number): void {
+    const arenaHalf = this.mapConfig.arenaSize * 0.38;
+    const angle = Math.random() * Math.PI * 2;
+    const radius = (Math.random() * (arenaHalf - 15)) + 12;
+    boost.x = Math.cos(angle) * radius;
+    boost.z = Math.sin(angle) * radius;
+    boost.y = 1;
+    boost.amount = 1;
+    boost.active = true;
+    boost.respawnAt = now + 6000 + Math.random() * 6000;
   }
 
   private applyCard(p: InternalPlayer, card: CardType, now: number): void {
@@ -269,6 +324,7 @@ export class GameRoom {
       for (const p of this.players.values()) {
         this.updatePlayer(p, dt, now);
       }
+      this.updateEnergyBoosts(now);
       this.updateProjectiles(dt, now);
       this.updateTraps(now);
       this.cleanupEffects(now);
@@ -278,7 +334,7 @@ export class GameRoom {
   private updatePlayer(p: InternalPlayer, dt: number, now: number): void {
     if (!p.alive) {
       if (now >= p.respawnAt) {
-        const spawn = randomSpawnPoint(Math.floor(Math.random() * 8), 8);
+        const spawn = randomSpawnPoint(Math.floor(Math.random() * 8), 8, this.mapConfig.trackRadius * 0.9);
         p.x = spawn.x;
         p.z = spawn.z;
         p.y = spawn.y;
@@ -302,7 +358,7 @@ export class GameRoom {
     const draftActive = p.activeEffects.some((e) => e.type === 'draft');
 
     let maxSpeed = VEHICLE_MAX_SPEED * (frozen ? (frozen.value ?? 0.3) : 1) * speedMult;
-    maxSpeed *= trackSpeedBonus(p.x, p.z, TRACK_RADIUS, TRACK_WIDTH);
+    maxSpeed *= trackSpeedBonus(p.x, p.z, this.mapConfig.trackRadius, this.mapConfig.trackWidth);
 
     if (draftActive) {
       for (const other of this.players.values()) {
@@ -330,8 +386,9 @@ export class GameRoom {
 
     p.x += p.vx * dt;
     p.z += p.vz * dt;
-    p.x = clamp(p.x, -ARENA_SIZE / 2, ARENA_SIZE / 2);
-    p.z = clamp(p.z, -ARENA_SIZE / 2, ARENA_SIZE / 2);
+    const arenaHalf = this.mapConfig.arenaSize / 2;
+    p.x = clamp(p.x, -arenaHalf, arenaHalf);
+    p.z = clamp(p.z, -arenaHalf, arenaHalf);
 
     if (fire && now >= p.lastFire && now >= p.weaponDisabledUntil) {
       p.lastFire = now + FIRE_COOLDOWN_MS;
@@ -349,10 +406,28 @@ export class GameRoom {
     this.checkCheckpoint(p);
     this.drawCards(p, now);
 
+    for (const boost of this.boosts) {
+      if (!boost.active) continue;
+      if (distance2D(p.x, p.z, boost.x, boost.z) < 3.5) {
+        p.energy = clamp(p.energy + boost.amount, 0, 5);
+        p.score += 1;
+        boost.active = false;
+        boost.respawnAt = now + 4000 + Math.random() * 5000;
+      }
+    }
+
     if (now - p.lastCardDraw >= CARD_DRAW_INTERVAL_MS && p.hand.length < MAX_HAND_SIZE) {
       p.hand.push(randomCard());
       p.lastCardDraw = now;
       p.energy = clamp(p.energy + 1, 0, 5);
+    }
+  }
+
+  private updateEnergyBoosts(now: number): void {
+    for (const boost of this.boosts) {
+      if (!boost.active && now >= boost.respawnAt) {
+        this.respawnBoost(boost, now);
+      }
     }
   }
 
@@ -448,6 +523,7 @@ export class GameRoom {
       target.respawnAt = now + RESPAWN_MS;
       attacker.kills++;
       attacker.score += 25;
+      attacker.energy = clamp(attacker.energy + 1, 0, 5);
     }
   }
 
@@ -475,6 +551,7 @@ export class GameRoom {
 
     p.checkpoint++;
     p.score += 10;
+    p.energy = clamp(p.energy + 1, 0, 5);
     if (p.checkpoint >= CHECKPOINT_COUNT) {
       p.checkpoint = 0;
       p.lap++;
@@ -529,10 +606,13 @@ export class GameRoom {
       phase: this.phase,
       countdown: this.countdown,
       timeRemaining: this.phase === 'racing' ? Math.max(0, MATCH_DURATION_MS - (now - this.matchStart)) : 0,
+      mapId: this.mapId,
+      mapName: this.mapName,
       players,
       projectiles: [...this.projectiles],
       traps: [...this.traps],
       checkpoints: this.checkpoints.map((c, i) => ({ index: i, x: c.x, z: c.z })),
+      boosts: this.boosts.map((boost) => ({ ...boost })),
       leaderboard
     };
   }

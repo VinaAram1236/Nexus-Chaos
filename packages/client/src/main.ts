@@ -112,8 +112,8 @@ export class NetworkClient {
     this.send({ type: MessageType.PlayCard, slot });
   }
 
-  createRoom(name: string): void {
-    this.send({ type: MessageType.CreateRoom, name });
+  createRoom(name: string, mapId?: 'neon' | 'ember' | 'glacier' | 'void'): void {
+    this.send({ type: MessageType.CreateRoom, name, mapId });
   }
 
   chat(text: string): void {
@@ -141,6 +141,7 @@ async function main(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const createRoomInput = document.getElementById('room-name-input') as HTMLInputElement;
   const createRoomBtn = document.getElementById('create-room-btn') as HTMLButtonElement;
+  const mapSelect = document.getElementById('map-select') as HTMLSelectElement;
 
   const renderer = new Renderer3D(canvas);
   const input = new InputManager(canvas);
@@ -173,7 +174,7 @@ async function main(): Promise<void> {
         <button class="room-entry" data-room-id="${r.id}">
           <strong>${r.name}</strong>
           <span>${r.playerCount}/${r.maxPlayers}</span>
-          <small>${r.phase}</small>
+          <small>${r.mapName} • ${r.phase}</small>
         </button>
       `)
       .join('');
@@ -286,9 +287,10 @@ async function main(): Promise<void> {
 
   createRoomBtn.addEventListener('click', () => {
     const name = createRoomInput.value.trim() || `Arena ${Date.now() % 1000}`;
-    network.createRoom(name);
+    const mapId = mapSelect.value as 'neon' | 'ember' | 'glacier' | 'void';
+    network.createRoom(name, mapId);
     createRoomInput.value = '';
-    connectStatus(`Creating room “${name}”...`);
+    connectStatus(`Creating room “${name}” on ${mapSelect.options[mapSelect.selectedIndex].text}...`);
   });
 
   const chatInput = document.getElementById('chat-input') as HTMLInputElement;

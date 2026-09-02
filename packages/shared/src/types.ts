@@ -1,5 +1,20 @@
 import type { CardType } from './cards.js';
 
+export type MapId = 'neon' | 'ember' | 'glacier' | 'void';
+
+export interface MapConfig {
+  id: MapId;
+  name: string;
+  arenaSize: number;
+  trackRadius: number;
+  trackWidth: number;
+  groundColor: number;
+  accentColor: number;
+  fogColor: number;
+  wallColor: number;
+  boostColor: number;
+}
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -77,16 +92,29 @@ export interface CheckpointState {
   z: number;
 }
 
+export interface EnergyBoostState {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  amount: number;
+  active: boolean;
+  respawnAt: number;
+}
+
 export interface GameState {
   tick: number;
   serverTime: number;
   phase: 'lobby' | 'countdown' | 'racing' | 'finished';
   countdown: number;
   timeRemaining: number;
+  mapId: MapId;
+  mapName: string;
   players: PlayerState[];
   projectiles: ProjectileState[];
   traps: TrapState[];
   checkpoints: CheckpointState[];
+  boosts: EnergyBoostState[];
   leaderboard: LeaderboardEntry[];
 }
 
@@ -101,6 +129,8 @@ export interface LeaderboardEntry {
 export interface RoomInfo {
   id: string;
   name: string;
+  mapId: MapId;
+  mapName: string;
   playerCount: number;
   maxPlayers: number;
   phase: string;

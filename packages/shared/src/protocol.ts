@@ -1,5 +1,5 @@
 import type { CardType } from './cards.js';
-import type { GameState, PlayerInput, RoomInfo } from './types.js';
+import type { GameState, MapId, PlayerInput, RoomInfo } from './types.js';
 
 export enum MessageType {
   Welcome = 'welcome',
@@ -74,6 +74,7 @@ export interface RoomListMessage extends BaseMessage {
 export interface CreateRoomMessage extends BaseMessage {
   type: MessageType.CreateRoom;
   name: string;
+  mapId?: MapId;
 }
 
 export interface PingMessage extends BaseMessage {
