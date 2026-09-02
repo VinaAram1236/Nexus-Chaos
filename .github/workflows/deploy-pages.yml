@@ -27,8 +27,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Build client
-        run: npm run build -w @nexus-chaos/client
+      - name: Build shared package and client
+        run: npm run build -w @nexus-chaos/shared; npm run build -w @nexus-chaos/client
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
