@@ -29,6 +29,9 @@ jobs:
         run: npm ci
       - name: Build shared package and client
         run: npm run build -w @nexus-chaos/shared; npm run build -w @nexus-chaos/client
+        env:
+          VITE_WS_HOST: nexus-chaos-server.onrender.com
+          VITE_WS_PORT: 443
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
