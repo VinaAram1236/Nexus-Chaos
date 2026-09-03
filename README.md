@@ -127,6 +127,16 @@ npm run build:static -w @nexus-chaos/client
 
 Use the regular client build when you want the full multiplayer experience. Multiplayer still requires the separate WebSocket server described below.
 
+### Publish on GitHub Pages
+
+Every push to `master` deploys the static preview through GitHub Actions. After the workflow completes, the site will be available at:
+
+```text
+https://vinaaram1236.github.io/Nexus-Chaos/
+```
+
+In the repository's **Settings > Pages**, set the source to **GitHub Actions** if Pages has not been enabled yet.
+
 ### Build and run the server
 
 ```bash
