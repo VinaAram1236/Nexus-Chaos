@@ -1,10 +1,13 @@
 import {
   MessageType,
   CARD_DEFINITIONS,
+  ALL_CARD_TYPES,
+  MAP_PRESETS,
   decodeMessage,
   encodeMessage,
   type ClientMessage,
   type GameState,
+  type MapId,
   type PlayerInput,
   type RoomInfo,
   type ServerMessage
@@ -16,6 +19,7 @@ const WS_HOST = import.meta.env.VITE_WS_HOST ?? location.hostname;
 const WS_PORT = Number(import.meta.env.VITE_WS_PORT ?? 3847);
 const WS_PROTOCOL = location.protocol === 'https:' ? 'wss' : 'ws';
 const WS_URL = `${WS_PROTOCOL}://${WS_HOST}:${WS_PORT}`;
+const STATIC_MODE = import.meta.env.VITE_STATIC_MODE === 'true' || location.protocol === 'file:';
 
 export class NetworkClient {
   private ws: WebSocket | null = null;
@@ -29,8 +33,27 @@ export class NetworkClient {
   onError: ((msg: string) => void) | null = null;
   onRoomList: ((rooms: RoomInfo[]) => void) | null = null;
   onDisconnected: (() => void) | null = null;
+  private demoState: GameState | null = null;
+  private demoTimer: number | null = null;
+  private demoMapId: MapId = 'neon';
+  private demoInput: Omit<PlayerInput, 'seq' | 'timestamp'> = {
+    throttle: 0,
+    steer: 0,
+    brake: false,
+    fire: false,
+    aimYaw: 0,
+    cardSlot: null
+  };
 
   connect(): Promise<void> {
+    if (STATIC_MODE) {
+      this.onConnected?.();
+      this.onRoomList?.([
+        { id: 'local-preview', name: 'Local Preview', mapId: 'neon', mapName: 'Neon Circuit', playerCount: 0, maxPlayers: 1, phase: 'racing' }
+      ]);
+      return Promise.resolve();
+    }
+
     return new Promise((resolve, reject) => {
       this.ws = new WebSocket(WS_URL);
       this.ws.onopen = () => {
@@ -94,10 +117,90 @@ export class NetworkClient {
   }
 
   join(name: string, roomId?: string): void {
+    if (STATIC_MODE) {
+      const playerId = 'local-player';
+      this.playerId = playerId;
+      this.demoState = this.createDemoState(playerId, name);
+      this.onJoined?.(roomId ?? 'local-preview');
+      this.onState?.(this.demoState);
+      this.demoTimer = window.setInterval(() => {
+        if (!this.demoState) return;
+        const player = this.demoState.players[0];
+        const dt = 1 / 60;
+        const maxSpeed = 32;
+        const speed = Math.hypot(player.vx, player.vz);
+        player.yaw += this.demoInput.steer * 2.4 * dt * (0.5 + Math.min(1, speed / maxSpeed));
+        const acceleration = this.demoInput.brake ? -24 : this.demoInput.throttle * 16;
+        player.vx += Math.sin(player.yaw) * acceleration * dt;
+        player.vz += Math.cos(player.yaw) * acceleration * dt;
+        const nextSpeed = Math.hypot(player.vx, player.vz);
+        if (nextSpeed > maxSpeed) {
+          player.vx = (player.vx / nextSpeed) * maxSpeed;
+          player.vz = (player.vz / nextSpeed) * maxSpeed;
+        }
+        if (this.demoInput.brake || this.demoInput.throttle === 0) {
+          player.vx *= 0.94;
+          player.vz *= 0.94;
+        }
+        player.x = Math.max(-95, Math.min(95, player.x + player.vx * dt));
+        player.z = Math.max(-95, Math.min(95, player.z + player.vz * dt));
+        const nextCheckpoint = this.demoState.checkpoints[player.checkpoint];
+        if (nextCheckpoint && Math.hypot(player.x - nextCheckpoint.x, player.z - nextCheckpoint.z) < 12) {
+          player.checkpoint += 1;
+          if (player.checkpoint >= this.demoState.checkpoints.length) {
+            player.checkpoint = 0;
+            player.lap += 1;
+            player.score += 100;
+          }
+        }
+        for (const boost of this.demoState.boosts) {
+          if (boost.active && Math.hypot(player.x - boost.x, player.z - boost.z) < 4) {
+            boost.active = false;
+            boost.respawnAt = Date.now() + 5000;
+            player.energy = Math.min(10, player.energy + boost.amount);
+          } else if (!boost.active && boost.respawnAt <= Date.now()) {
+            boost.active = true;
+            const position = this.randomBoostPosition();
+            boost.x = position.x;
+            boost.z = position.z;
+          }
+        }
+        if (this.demoInput.fire && this.demoState.tick % 4 === 0) {
+          this.demoState.projectiles.push({
+            id: `demo-projectile-${this.demoState.tick}`,
+            ownerId: player.id,
+            x: player.x + Math.sin(player.yaw) * 2,
+            y: 1,
+            z: player.z + Math.cos(player.yaw) * 2,
+            vx: Math.sin(player.yaw) * 45,
+            vz: Math.cos(player.yaw) * 45,
+            damage: 10,
+            homing: false,
+            expiresAt: Date.now() + 1500
+          });
+        }
+        this.demoState.projectiles = this.demoState.projectiles
+          .filter((projectile) => projectile.expiresAt > Date.now())
+          .map((projectile) => ({
+            ...projectile,
+            x: projectile.x + projectile.vx * dt,
+            z: projectile.z + projectile.vz * dt
+          }));
+        this.demoState.tick += 1;
+        this.demoState.serverTime = Date.now();
+        this.demoState.timeRemaining = Math.max(0, this.demoState.timeRemaining - 1000 / 60);
+        this.onState?.(this.demoState);
+      }, 16);
+      return;
+    }
     this.send({ type: MessageType.Join, name, roomId });
   }
 
   sendInput(input: Omit<PlayerInput, 'seq' | 'timestamp'>): void {
+    if (STATIC_MODE) {
+      this.demoInput = input;
+      return;
+    }
     this.send({
       type: MessageType.Input,
       input: {
@@ -109,19 +212,103 @@ export class NetworkClient {
   }
 
   playCard(slot: number): void {
+    if (STATIC_MODE && this.demoState) {
+      const player = this.demoState.players[0];
+      if (player.energy > 0 && player.hand[slot]) {
+        player.energy -= 1;
+        player.activeEffects = [{ type: 'card', expiresAt: Date.now() + 3000 }];
+      }
+      return;
+    }
     this.send({ type: MessageType.PlayCard, slot });
   }
 
   createRoom(name: string, mapId?: 'neon' | 'ember' | 'glacier' | 'void'): void {
+    if (STATIC_MODE) {
+      this.demoMapId = mapId ?? 'neon';
+      this.onRoomList?.([
+        {
+          id: 'local-preview',
+          name,
+          mapId: this.demoMapId,
+          mapName: MAP_PRESETS[this.demoMapId].name,
+          playerCount: 0,
+          maxPlayers: 1,
+          phase: 'racing'
+        }
+      ]);
+      return;
+    }
     this.send({ type: MessageType.CreateRoom, name, mapId });
   }
 
   chat(text: string): void {
+    if (STATIC_MODE) {
+      this.onChat?.(this.demoState?.players[0]?.name ?? 'Racer', text);
+      return;
+    }
     this.send({ type: MessageType.Chat, text, from: this.playerId || 'local' });
   }
 
   getPlayerId(): string {
     return this.playerId;
+  }
+
+  private createDemoState(id: string, name: string): GameState {
+    const player = {
+      id,
+      name,
+      color: '#ffb000',
+      x: 70,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+      vx: 0,
+      vz: 0,
+      health: 100,
+      maxHealth: 100,
+      lap: 0,
+      checkpoint: 1,
+      kills: 0,
+      deaths: 0,
+      score: 0,
+      energy: 5,
+      hand: ALL_CARD_TYPES.slice(0, 5),
+      activeEffects: [],
+      alive: true,
+      weaponDisabledUntil: 0
+    };
+    return {
+      tick: 0,
+      serverTime: Date.now(),
+      phase: 'racing',
+      countdown: 0,
+      timeRemaining: 300000,
+      mapId: this.demoMapId,
+      mapName: MAP_PRESETS[this.demoMapId].name,
+      players: [player],
+      projectiles: [],
+      traps: [],
+      checkpoints: Array.from({ length: 8 }, (_, index) => ({
+        index,
+        x: Math.cos((index / 8) * Math.PI * 2) * 70,
+        z: Math.sin((index / 8) * Math.PI * 2) * 70
+      })),
+      boosts: Array.from({ length: 8 }, (_, index) => ({
+        id: `demo-boost-${index}`,
+        ...this.randomBoostPosition(),
+        y: 1.5,
+        amount: 1,
+        active: true,
+        respawnAt: 0
+      })),
+      leaderboard: [{ id, name, score: 0, lap: 0, kills: 0 }]
+    };
+  }
+
+  private randomBoostPosition(): { x: number; z: number } {
+    return { x: -85 + Math.random() * 170, z: -85 + Math.random() * 170 };
   }
 }
 
@@ -151,6 +338,7 @@ async function main(): Promise<void> {
   let lastState: GameState | null = null;
   let selectedRoomId: string | null = null;
   let reconnectTimer: number | null = null;
+  let lastHudUpdateAt = 0;
 
   function disconnectStatus(message: string): void {
     statusEl.textContent = message;
@@ -221,6 +409,7 @@ async function main(): Promise<void> {
   };
 
   network.onJoined = () => {
+    localPlayerId = network.getPlayerId();
     lobby.classList.add('hidden');
     hud.classList.remove('hidden');
     connectStatus('Arena joined. Good luck!');
@@ -238,7 +427,11 @@ async function main(): Promise<void> {
   network.onState = (state) => {
     lastState = state;
     renderer.updateState(state, localPlayerId);
-    updateHUD(state, localPlayerId);
+    const now = performance.now();
+    if (now - lastHudUpdateAt >= 150) {
+      lastHudUpdateAt = now;
+      updateHUD(state, localPlayerId);
+    }
   };
 
   function updateHUD(state: GameState, myId: string): void {
@@ -281,7 +474,6 @@ async function main(): Promise<void> {
   }
 
   joinBtn.addEventListener('click', () => {
-    localPlayerId = network.getPlayerId();
     network.join(nameInput.value.trim() || 'Racer', selectedRoomId ?? undefined);
   });
 

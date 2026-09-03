@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { GameState, PlayerState } from '@nexus-chaos/shared';
 import { ARENA_SIZE, MAP_PRESETS, TRACK_RADIUS, TRACK_WIDTH } from '@nexus-chaos/shared';
 
+const STATIC_PREVIEW = import.meta.env.VITE_STATIC_MODE === 'true' || location.protocol === 'file:';
+
 interface VehicleMesh {
   group: THREE.Group;
   body: THREE.Mesh;
@@ -35,10 +37,10 @@ export class Renderer3D {
     this.scene.fog = new THREE.Fog(0x12002b, 80, 250);
 
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 500);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !STATIC_PREVIEW });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, STATIC_PREVIEW ? 1 : 2));
+    this.renderer.shadowMap.enabled = !STATIC_PREVIEW;
 
     this.setupLights();
     this.setupArena();
@@ -61,7 +63,7 @@ export class Renderer3D {
     // Directional Sunlight: Bright Cyan Glow
     const sun = new THREE.DirectionalLight(0x00ffff, 1.5);
     sun.position.set(50, 80, 30);
-    sun.castShadow = true;
+    sun.castShadow = !STATIC_PREVIEW;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -120;
     sun.shadow.camera.right = 120;
@@ -190,7 +192,9 @@ export class Renderer3D {
 
   updateState(state: GameState, localId: string): void {
     this.localId = localId;
-    this.applyMapTheme(state.mapId ?? this.currentMapId);
+    if (state.mapId !== this.currentMapId) {
+      this.applyMapTheme(state.mapId ?? this.currentMapId);
+    }
 
     const seen = new Set<string>();
     for (const p of state.players) {
@@ -400,12 +404,12 @@ export class Renderer3D {
         pos.y + camHeight,
         pos.z - Math.cos(yaw) * camDist
       );
-      this.camera.position.lerp(this.targetCam, 0.08);
+      this.camera.position.lerp(this.targetCam, STATIC_PREVIEW ? 0.16 : 0.08);
       this.camera.lookAt(pos.x, pos.y + 1.2, pos.z);
     }
 
     this.vehicles.forEach((v) => {
-      v.group.position.lerp(v.targetPosition, 0.18);
+      v.group.position.lerp(v.targetPosition, STATIC_PREVIEW ? 0.75 : 0.18);
       const currentYaw = v.group.rotation.y;
       const diff = ((v.targetYaw - currentYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
       v.group.rotation.y += diff * 0.14;

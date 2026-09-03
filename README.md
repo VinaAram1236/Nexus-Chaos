@@ -117,6 +117,16 @@ The client is a static web app and can be hosted on GitHub Pages, Netlify, Verce
 npm run build -w @nexus-chaos/client
 ```
 
+### Build a no-server static preview
+
+The static build runs as a single-player preview and does not need a domain, Node server, or WebSocket server. Open the generated `packages/client/dist/index.html` directly, or upload the `dist` folder to GitHub Pages, Netlify, or another free static host:
+
+```bash
+npm run build:static -w @nexus-chaos/client
+```
+
+Use the regular client build when you want the full multiplayer experience. Multiplayer still requires the separate WebSocket server described below.
+
 ### Build and run the server
 
 ```bash

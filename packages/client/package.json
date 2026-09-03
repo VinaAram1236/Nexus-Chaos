@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:static": "set VITE_STATIC_MODE=true&& tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
