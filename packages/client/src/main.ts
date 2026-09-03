@@ -19,7 +19,10 @@ const WS_HOST = import.meta.env.VITE_WS_HOST ?? location.hostname;
 const WS_PORT = Number(import.meta.env.VITE_WS_PORT ?? 3847);
 const WS_PROTOCOL = location.protocol === 'https:' ? 'wss' : 'ws';
 const WS_URL = `${WS_PROTOCOL}://${WS_HOST}:${WS_PORT}`;
-const STATIC_MODE = import.meta.env.VITE_STATIC_MODE === 'true' || location.protocol === 'file:';
+const STATIC_MODE =
+  import.meta.env.VITE_STATIC_MODE === 'true' ||
+  location.protocol === 'file:' ||
+  location.hostname.endsWith('.github.io');
 
 export class NetworkClient {
   private ws: WebSocket | null = null;

@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { GameState, PlayerState } from '@nexus-chaos/shared';
 import { ARENA_SIZE, MAP_PRESETS, TRACK_RADIUS, TRACK_WIDTH } from '@nexus-chaos/shared';
 
-const STATIC_PREVIEW = import.meta.env.VITE_STATIC_MODE === 'true' || location.protocol === 'file:';
+const STATIC_PREVIEW =
+  import.meta.env.VITE_STATIC_MODE === 'true' ||
+  location.protocol === 'file:' ||
+  location.hostname.endsWith('.github.io');
 
 interface VehicleMesh {
   group: THREE.Group;
